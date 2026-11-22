@@ -376,27 +376,17 @@ Complete-UIStep "Статус микрофона и динамиков в рее
 Update-UIProgress -Percent 40 -StepName "Перезапуск аудиослужб (AudioEndpointBuilder, Audiosrv, Nahimic)" -SecondsLeft 5
 
 if (-not $DiagOnly) {
-    # Порядок остановки: сначала эффекты, затем служба звука, затем построитель точек
-    $stopOrder = @("NahimicService", "Audiosrv", "AudioEndpointBuilder")
-    foreach ($sName in $stopOrder) {
-        $svc = Get-Service -Name $sName -ErrorAction SilentlyContinue
-        if ($svc -and $svc.Status -eq 'Running') {
-            Stop-Service -Name $sName -Force -ErrorAction SilentlyContinue
-            $sw = [System.Diagnostics.Stopwatch]::StartNew()
-            while ($sw.ElapsedMilliseconds -lt 3000) {
-                $svc.Refresh()
-                if ($svc.Status -eq 'Stopped') { break }
-                Start-Sleep -Milliseconds 200
+    # Принудительно завершаем зависшие аудиопроцессы, чтобы исключить deadlock
+    $svcList = @("NahimicService", "Audiosrv", "AudioEndpointBuilder")
+    foreach ($sName in $svcList) {
+        try {
+            $pId = (Get-CimInstance Win32_Service -Filter "Name='$sName'" -ErrorAction SilentlyContinue).ProcessId
+            if ($pId -and $pId -gt 0) {
+                Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
             }
-            if ($svc.Status -ne 'Stopped') {
-                $pId = (Get-CimInstance Win32_Service -Filter "Name='$sName'").ProcessId
-                if ($pId -and $pId -gt 0) {
-                    Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
-                    Start-Sleep -Milliseconds 400
-                }
-            }
-        }
+        } catch {}
     }
+    Start-Sleep -Milliseconds 500
 
     # Порядок запуска: сначала построитель точек, затем звук, затем эффекты
     $startOrder = @("AudioEndpointBuilder", "Audiosrv", "NahimicService")
@@ -480,9 +470,21 @@ Complete-UIStep "Проверка активности микрофона зав
 # ИТОГОВАЯ КАРТОЧКА РЕЗУЛЬТАТОВ (КРАСИВЫЙ USER EXPERIENCE)
 # ==============================================================================
 
-# Проверка актуального состояния в реестре
+# Честная проверка физического оборудования (PnP) и статуса в реестре
+$hasHwError = $false
+$hwErrorMsg = ""
+
+try {
+    $acpEntity = Get-CimInstance Win32_PnPEntity -Filter "DeviceID like '%VEN_1022&DEV_15E2%'" -ErrorAction SilentlyContinue
+    if ($acpEntity -and $acpEntity.ConfigManagerErrorCode -ne 0) {
+        $hasHwError = $true
+        $hwErrorMsg = "Аппаратный контроллер AMD Audio CoProcessor остановлен Windows (Код ошибки $($acpEntity.ConfigManagerErrorCode))."
+        Write-Log "Обнаружен аппаратный сбой чипсета AMD: Код $($acpEntity.ConfigManagerErrorCode)" "ERROR"
+    }
+} catch {}
+
 $isMicActive = $false
-if (Test-Path $regCapturePath) {
+if (-not $hasHwError -and (Test-Path $regCapturePath)) {
     Get-ChildItem $regCapturePath | ForEach-Object {
         $s = (Get-ItemProperty $_.PSPath -Name "DeviceState" -ErrorAction SilentlyContinue).DeviceState
         if ($_.PSChildName -eq "{52efac22-f9a9-451a-8023-796b5841a409}" -and $s -eq 1) {
@@ -502,7 +504,13 @@ if (Test-Path $regRenderPath) {
 }
 
 Write-Host "`n"
-if ($isMicActive -and $isSpeakerActive) {
+if ($hasHwError) {
+    Write-Host "  ┌───────────────────────────────────────────────────────────────┐" -ForegroundColor Red
+    Write-Host "  │   ❌ АППАРАТНЫЙ СБОЙ ДРАЙВЕРА AMD (ТРЕБУЕТСЯ ПЕРЕЗАГРУЗКА)    │" -ForegroundColor Red
+    Write-Host "  └───────────────────────────────────────────────────────────────┘" -ForegroundColor Red
+    Write-Host "  Причина:     $hwErrorMsg" -ForegroundColor Yellow
+    Write-Host "  Решение:     Нажмите «Пуск ➔ Перезагрузка» (именно перезагрузка!)`n" -ForegroundColor Cyan
+} elseif ($isMicActive -and $isSpeakerActive) {
     Write-Host "  ┌───────────────────────────────────────────────────────────────┐" -ForegroundColor Green
     Write-Host "  │   🟢 МИКРОФОН И ДИНАМИКИ АКТИВИРОВАНЫ И ГОТОВЫ К РАБОТЕ!     │" -ForegroundColor Green
     Write-Host "  └───────────────────────────────────────────────────────────────┘" -ForegroundColor Green
