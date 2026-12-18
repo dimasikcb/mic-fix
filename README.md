@@ -6,8 +6,8 @@
 
 ## 🚀 Запуск в один клик
 
-- **Ярлык на Рабочем столе**: дважды кликните по ярлыку `fix-microphone.ps1` на рабочем столе.
-- **Или из папки**: правый клик по **[fix-microphone.ps1](file:///C:/Users/admin/Documents/mic-fix/fix-microphone.ps1)** ➔ **«Выполнить с помощью PowerShell»**.
+- **Ярлык**: дважды кликните по ярлыку `fix-microphone.ps1` в папке `Скрипты`.
+- **Или из папки**: правый клик по **[fix-microphone.ps1](file:///C:/Users/admin/Documents/%D0%9C%D0%BE%D0%B8%20%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%BC%D1%8B/mic-fix/fix-microphone.ps1)** ➔ **«Выполнить с помощью PowerShell»**.
 
 Скрипт **автоматически запрашивает права администратора (UAC)** при старте.
 
